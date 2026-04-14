@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Дурак</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="glow"></div>
+
+    <header class="top-bar">
+        <div class="status-hub">
+            <div class="trump-info" id="trump-display">
+                <span id="label-trump">Козырь</span>
+                <span id="trump-suit" class="suit-icon"></span>
+            </div>
+            <div class="deck-info">
+                <span id="deck-count">--</span>
+            </div>
+        </div>
+        <div class="turn-indicator" id="turn-indicator">Загрузка...</div>
+        <button class="settings-btn" onclick="toggleSettings()">⚙️</button>
+    </header>
+
+    <div class="deck" id="deck"></div>
+    <div class="discard-pile" id="discard-pile"></div>
+
+    <div class="board">
+        <div class="opponents" id="opponents"></div>
+        <div class="field" id="field"></div>
+        <div class="player" id="player"></div>
+    </div>
+
+    <div class="controls">
+        <button class="take" id="take-btn" onclick="humanTake()">Взять</button>
+        <button class="bite" id="bite-btn" onclick="humanBito()">Бито</button>
+    </div>
+
+    <div class="game-over-overlay" id="game-over-screen">
+        <div class="game-over-box">
+            <h2 class="game-over-title" id="game-over-title">Результат</h2>
+            <button class="restart-btn" onclick="restartGame()">Играть снова</button>
+        </div>
+    </div>
+
+    <div class="game-over-overlay" id="settings-screen">
+        <div class="game-over-box settings-box">
+            <h2 style="margin-top:0; margin-bottom: 30px; text-transform: uppercase;">Настройки</h2>
+            <div class="setting-item">
+                <label>Количество игроков (2–6)</label>
+                <input type="number" id="setting-players" min="2" max="6" value="2"
+                    style="width:60px; background: rgba(0,0,0,0.5); color:white; border:1px solid var(--glass-border); border-radius:5px; padding:5px;">
+            </div>
+            <div class="setting-item">
+                <label>Размер колоды</label>
+                <select id="setting-deck"
+                    style="background: rgba(0,0,0,0.5); color: white; border: 1px solid var(--glass-border); padding: 5px; border-radius: 5px; outline: none; cursor:pointer;">
+                    <option value="36">36 карт</option>
+                    <option value="52">52 карты</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <label>Переводной дурак</label>
+                <input type="checkbox" id="setting-transfer" checked>
+            </div>
+            <div class="setting-item">
+                <label>Звуковые эффекты</label>
+                <input type="checkbox" id="setting-sound" checked>
+            </div>
+            <div class="setting-item">
+                <label id="label-theme">Тема оформления</label>
+                <select id="setting-theme" onchange="applyTheme()"
+                    style="background: rgba(0,0,0,0.5); color: white; border: 1px solid var(--glass-border); padding: 5px; border-radius: 5px; outline: none; cursor:pointer;">
+                    <option value="default" id="opt-theme-green">Кристальный Зелёный</option>
+                    <option value="blue" id="opt-theme-blue">Неоновый Синий</option>
+                    <option value="purple" id="opt-theme-purple">Киберпанк (Фиолетовый)</option>
+                    <option value="red" id="opt-theme-red">Тёмное Казино (Красный)</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <label id="label-lang">Язык</label>
+                <select id="setting-lang" onchange="applyTranslations()"
+                    style="background: rgba(0,0,0,0.5); color: white; border: 1px solid var(--glass-border); padding: 5px; border-radius: 5px; outline: none; cursor:pointer;">
+                    <option value="ru">Русский</option>
+                    <option value="en">English</option>
+                    <option value="uz">O'zbekcha</option>
+                </select>
+            </div>
+            <button class="restart-btn" style="font-size: 1.2rem; padding: 12px 30px; width: 100%; margin-top: 10px;"
+                onclick="toggleSettings(); restartGame()">Применить и Рестарт</button>
+            <button class="restart-btn"
+                style="font-size: 1rem; padding: 8px 30px; width: 100%; margin-top: 10px; background:transparent; border:1px solid #ccc;"
+                onclick="toggleSettings()">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        // ─── Константы ────────────────────────────────────────────────────────────
+        const SUITS = ['♠', '♥', '♦', '♣'];
+        const RANKS_36 = ['6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+        const RANKS_52 = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+
+        // ─── Состояние игры ───────────────────────────────────────────────────────
+        let deck = [], field = [], discard = [];
+        let players = [];          // [{hand:[], isBot:bool, state:'active'|'winner'|'loser'}]
+        let trump;
+        let ranks;                 // текущий массив рангов (36 или 52)
+        let attackerIdx = 0;
+        let defenderIdx = 1;
+        let phase = 'attack';      // 'attack' | 'defend'
+        let gameEnded = false;
+        let aiTimer = null;
+
+        const translations = {
+            ru: {
+                settings: "Настройки",
+                players: "Количество игроков (2–6)",
+                deckSize: "Размер колоды",
+                deck36: "36 карт",
+                deck52: "52 карты",
+                transfer: "Переводной дурак",
+                sounds: "Звуковые эффекты",
+                theme: "Тема оформления",
+                themeGreen: "Кристальный Зелёный",
+                themeBlue: "Неоновый Синий",
+                themePurple: "Киберпанк",
+                themeRed: "Тёмное Казино",
+                lang: "Язык",
+                apply: "Применить и Рестарт",
+                close: "Закрыть",
+                take: "Взять",
+                bite: "Бито",
+                left: "Осталось",
+                trump: "Козырь",
+                turnDefend: "🛡️ Ваша очередь защищаться!",
+                turnAttacked: "🛑 Вас атакуют!",
+                turnAttack: "🎯 Ваш ход (Атака)",
+                botAttacks: "⚔️ Бот {n} атакует Бота {m}",
+                win: "Вы победили! 🎉",
+                lose: "Вы Дурак! 😢",
+                draw: "Ничья! 🤝",
+                gameOver: "Игра окончена",
+                result: "Результат",
+                playAgain: "Играть снова",
+                loading: "Загрузка..."
+            },
+            en: {
+                settings: "Settings",
+                players: "Player Count (2–6)",
+                deckSize: "Deck Size",
+                deck36: "36 cards",
+                deck52: "52 cards",
+                transfer: "Transfer Durak",
+                sounds: "Sound Effects",
+                theme: "Theme",
+                themeGreen: "Crystal Green",
+                themeBlue: "Neon Blue",
+                themePurple: "Cyberpunk",
+                themeRed: "Dark Casino",
+                lang: "Language",
+                apply: "Apply and Restart",
+                close: "Close",
+                take: "Take",
+                bite: "Pass",
+                left: "Left",
+                trump: "Trump",
+                turnDefend: "🛡️ Your turn to defend!",
+                turnAttacked: "🛑 You are being attacked!",
+                turnAttack: "🎯 Your turn (Attack)",
+                botAttacks: "⚔️ Bot {n} attacks Bot {m}",
+                win: "You won! 🎉",
+                lose: "You are the Fool! 😢",
+                draw: "It's a draw! 🤝",
+                gameOver: "Game Over",
+                result: "Result",
+                playAgain: "Play Again",
+                loading: "Loading..."
+            },
+            uz: {
+                settings: "Sozlamalar",
+                players: "O'yinchilar soni (2–6)",
+                deckSize: "Qarta soni",
+                deck36: "36 qarta",
+                deck52: "52 qarta",
+                transfer: "O'tkazma durak",
+                sounds: "Ovoz effektlari",
+                theme: "Mavzu",
+                themeGreen: "Kristall Yashil",
+                themeBlue: "Neon Moviy",
+                themePurple: "Kiberpank",
+                themeRed: "To'q Qizil",
+                lang: "Til",
+                apply: "Saqlash va Restart",
+                close: "Yopish",
+                take: "Olish",
+                bite: "Bito",
+                left: "Qoldi",
+                trump: "Kozir",
+                turnDefend: "🛡️ Himoyalanish navbatingiz!",
+                turnAttacked: "🛑 Sizga hujum qilishmoqda!",
+                turnAttack: "🎯 Sizning yurishingiz (Hujum)",
+                botAttacks: "⚔️ Bot {n} Bot {m} ga hujum qilmoqda",
+                win: "Siz g'olib bo'ldingiz! 🎉",
+                lose: "Siz Duraksiz! 😢",
+                draw: "Durrang! 🤝",
+                gameOver: "O'yin tugadi",
+                result: "Natija",
+                playAgain: "Qayta o'ynash",
+                loading: "Yuklanmoqda..."
+            }
+        };
+
+        // ─── Настройки ────────────────────────────────────────────────────────────
+        function getSettings() {
+            return {
+                playerCount: Math.min(6, Math.max(2, parseInt(document.getElementById('setting-players').value) || 2)),
+                deckSize: parseInt(document.getElementById('setting-deck').value) || 36,
+                transfer: document.getElementById('setting-transfer').checked,
+                sound: document.getElementById('setting-sound').checked,
+                lang: document.getElementById('setting-lang').value || 'ru'
+            };
+        }
+
+        function applyTranslations() {
+            const lang = document.getElementById('setting-lang').value;
+            const t = translations[lang] || translations.ru;
+
+            // Static elements
+            document.getElementById('label-players')?.previousElementSibling && (document.querySelector('#settings-screen label').innerText = t.players);
+            // Using IDs for reliability
+            const updateText = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
+            const updateHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+
+            updateText('label-lang', t.lang);
+            updateText('label-theme', t.theme);
+            updateText('label-trump', t.trump);
+            updateText('take-btn', t.take);
+            updateText('bite-btn', t.bite);
+            updateText('game-over-title', t.result);
+
+            // Labels in settings
+            const labels = document.querySelectorAll('.setting-item label');
+            if (labels.length >= 5) {
+                labels[0].innerText = t.players;
+                labels[1].innerText = t.deckSize;
+                labels[2].innerText = t.transfer;
+                labels[3].innerText = t.sounds;
+                labels[4].innerText = t.theme;
+                labels[5].innerText = t.lang;
+            }
+
+            // Options
+            updateText('opt-theme-green', t.themeGreen);
+            updateText('opt-theme-blue', t.themeBlue);
+            updateText('opt-theme-purple', t.themePurple);
+            updateText('opt-theme-red', t.themeRed);
+
+            const deckOpts = document.getElementById('setting-deck').options;
+            deckOpts[0].text = t.deck36;
+            deckOpts[1].text = t.deck52;
+
+            // Buttons
+            const btns = document.querySelectorAll('.settings-box .restart-btn');
+            if (btns.length >= 2) {
+                btns[0].innerText = t.apply;
+                btns[1].innerText = t.close;
+            }
+            document.querySelector('#game-over-screen .restart-btn').innerText = t.playAgain;
+            document.querySelector('#settings-screen h2').innerText = t.settings;
+
+            render(); // update deck count and turn indicator
+        }
+
+        function applyTheme() {
+            document.body.dataset.theme = document.getElementById('setting-theme').value;
+        }
+
+        function toggleSettings() {
+            document.getElementById('settings-screen').classList.toggle('visible');
+        }
+
+        // ─── Аудио ────────────────────────────────────────────────────────────────
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        document.body.addEventListener('click', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); });
+        document.body.addEventListener('touchstart', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); });
+
+        function snd_card() {
+            if (!getSettings().sound) return;
+            try {
+                const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.05, audioCtx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                const src = audioCtx.createBufferSource(); src.buffer = buf;
+                const flt = audioCtx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 1400;
+                const g = audioCtx.createGain(); const t = audioCtx.currentTime;
+                g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
+                src.connect(flt).connect(g).connect(audioCtx.destination); src.start();
+            } catch (e) { }
+        }
+
+        function snd_take() {
+            if (!getSettings().sound) return;
+            try {
+                const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+                const t = audioCtx.currentTime; osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, t); osc.frequency.exponentialRampToValueAtTime(100, t + 0.15);
+                g.gain.setValueAtTime(0.1, t); g.gain.linearRampToValueAtTime(0.01, t + 0.15);
+                osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + 0.15);
+            } catch (e) { }
+        }
+
+        function snd_deal() {
+            if (!getSettings().sound) return;
+            try {
+                const t = audioCtx.currentTime;
+                for (let i = 0; i < 4; i++) {
+                    const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.02, audioCtx.sampleRate);
+                    const data = buf.getChannelData(0); for (let j = 0; j < data.length; j++) data[j] = Math.random() * 2 - 1;
+                    const src = audioCtx.createBufferSource(); src.buffer = buf;
+                    const flt = audioCtx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 5000;
+                    const g = audioCtx.createGain(); const st = t + i * 0.06;
+                    g.gain.setValueAtTime(0, st); g.gain.linearRampToValueAtTime(0.06, st + 0.002); g.gain.exponentialRampToValueAtTime(0.01, st + 0.015);
+                    src.connect(flt).connect(g).connect(audioCtx.destination); src.start(st);
+                }
+            } catch (e) { }
+        }
+
+        function snd_win() {
+            if (!getSettings().sound) return;
+            try {
+                const osc = audioCtx.createOscillator(); const g = audioCtx.createGain(); osc.type = 'sine';
+                const t = audioCtx.currentTime;
+                [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => osc.frequency.setValueAtTime(f, t + i * 0.1));
+                g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.1, t + 0.05); g.gain.setValueAtTime(0.1, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+                osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + 0.8);
+            } catch (e) { }
+        }
+
+        function snd_lose() {
+            if (!getSettings().sound) return;
+            try {
+                const osc = audioCtx.createOscillator(); const g = audioCtx.createGain(); osc.type = 'sawtooth';
+                const t = audioCtx.currentTime;
+                osc.frequency.setValueAtTime(300, t); osc.frequency.exponentialRampToValueAtTime(100, t + 0.6);
+                g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.01, t + 0.6);
+                osc.connect(g).connect(audioCtx.destination); osc.start(t); osc.stop(t + 0.6);
+            } catch (e) { }
+        }
+
+        // ─── Колода ───────────────────────────────────────────────────────────────
+        function createDeck(deckSize) {
+            ranks = deckSize === 52 ? RANKS_52 : RANKS_36;
+            deck = [];
+            for (const s of SUITS) for (const r of ranks) deck.push({ suit: s, rank: r });
+            deck.sort(() => Math.random() - 0.5);
+            // Козырь — это последняя карта в колоде
+            trump = deck[deck.length - 1].suit;
+            const ts = document.getElementById('trump-suit');
+            ts.innerText = trump;
+            ts.className = 'suit' + ((trump === '♥' || trump === '♦') ? ' red' : '');
+        }
+
+        function rankValue(c) { return ranks.indexOf(c.rank); }
+
+        function canBeat(def, atk) {
+            if (def.suit === atk.suit) return rankValue(def) > rankValue(atk);
+            return def.suit === trump && atk.suit !== trump;
+        }
+
+        // ─── Отрисовка ────────────────────────────────────────────────────────────
+        function createCardEl(c, faceDown = false) {
+            const d = document.createElement('div');
+            d.className = 'card';
+            if (faceDown) { d.classList.add('card-back'); return d; }
+            if (c.suit === '♥' || c.suit === '♦') d.classList.add('red');
+            d.innerHTML = `<div class="corner top-left">${c.rank}<br><span class="corner-suit">${c.suit}</span></div>
+                           <div class="corner bottom-right">${c.rank}<br><span class="corner-suit">${c.suit}</span></div>
+                           <div class="center-suit">${c.suit}</div>`;
+            return d;
+        }
+
+        function fanStyle(i, total, forPlayer) {
+            const rot = (i - (total - 1) / 2) * (forPlayer ? 5 : 8);
+            // Invert y so cards go UP at edges, preventing overflow downwards
+            const y = Math.pow(i - (total - 1) / 2, 2) * (forPlayer ? -1.5 : 0);
+            const x = (i - (total - 1) / 2) * (forPlayer ? 48 : 15);
+            return { rot, x, y };
+        }
+
+        function render() {
+            const t = translations[getSettings().lang];
+            // Счётчик колоды
+            document.getElementById('deck-count').innerText = `${t.left}: ${deck.length}`;
+
+            // Козырь
+            const ts = document.getElementById('trump-suit');
+            ts.innerText = trump || '';
+
+            // Кнопки
+            const takeBtn = document.getElementById('take-btn');
+            const biteBtn = document.getElementById('bite-btn');
+            const human = players[0];
+            if (human && human.state === 'active') {
+                const humanDefending = defenderIdx === 0 && phase === 'defend';
+                const humanAttacking = defenderIdx !== 0;
+                takeBtn.style.display = humanDefending ? 'inline-block' : 'none';
+                // Бито: показываем если мы атакующие и на поле есть карты
+                biteBtn.style.display = (humanAttacking && field.length > 0) ? 'inline-block' : 'none';
+            } else {
+                takeBtn.style.display = 'none';
+                biteBtn.style.display = 'none';
+            }
+
+            // Индикатор хода
+            updateTurnIndicator();
+
+            // Колода
+            const deckEl = document.getElementById('deck');
+            deckEl.innerHTML = '';
+            if (deck.length > 0) {
+                // Козырная карта (лежит горизонтально в самом низу)
+                const trumpCard = deck[deck.length - 1];
+                const tcEl = createCardEl(trumpCard);
+                tcEl.style.transform = 'rotate(90deg) translate(0, 40px)';
+                tcEl.style.zIndex = 0;
+                deckEl.appendChild(tcEl);
+
+                // Остальная стопка (рубашкой вверх)
+                const stackCount = Math.min(deck.length - 1, 6);
+                for (let i = 0; i < stackCount; i++) {
+                    const card = createCardEl(null, true);
+                    // Небольшой разброс для объема
+                    card.style.transform = `translate(${i * 0.5}px, ${-i * 2}px) rotate(${Math.random() * 2 - 1}deg)`;
+                    card.style.zIndex = i + 1;
+                    deckEl.appendChild(card);
+                }
+            }
+
+            // Сброс (визуальная стопка из последних 8 карт)
+            const dpEl = document.getElementById('discard-pile');
+            dpEl.innerHTML = '';
+            discard.slice(-8).forEach((c, i) => {
+                const d = createCardEl(null, true);
+                // Псевдослучайный разброс для реалистичности
+                const rot = (Math.sin(i * 12.98) * 35).toFixed(1);
+                const x = (Math.cos(i * 8.23) * 15).toFixed(1);
+                const y = (Math.sin(i * 4.51) * 15).toFixed(1);
+                d.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg)`;
+                d.style.zIndex = i;
+                dpEl.appendChild(d);
+            });
+
+            // Поле
+            const fieldEl = document.getElementById('field');
+            fieldEl.innerHTML = '';
+            field.forEach((pair, pi) => {
+                const ox = (pi - (field.length - 1) / 2) * 130;
+                if (pair.attack) {
+                    const d = createCardEl(pair.attack);
+                    d.style.transform = `translate(${ox}px, 0px) rotate(${(Math.random() * 6 - 3).toFixed(1)}deg)`;
+                    d.style.zIndex = pi * 2;
+                    fieldEl.appendChild(d);
+                }
+                if (pair.defend) {
+                    const d = createCardEl(pair.defend);
+                    d.style.transform = `translate(${ox + 18}px, 18px) rotate(${(Math.random() * 6 - 3 + 9).toFixed(1)}deg)`;
+                    d.style.zIndex = pi * 2 + 1;
+                    fieldEl.appendChild(d);
+                }
+            });
+
+            // Боты
+            const oppsEl = document.getElementById('opponents');
+            oppsEl.innerHTML = '';
+            const bots = players.slice(1);
+            bots.forEach((bot) => {
+                const wrap = document.createElement('div'); wrap.className = 'opponent-wrap';
+                const name = document.createElement('div'); name.className = 'name';
+                if (bot.state === 'active') {
+                    name.innerText = `Бот ${bot.id} (${bot.hand.length})`;
+                    if (bot.id === attackerIdx) name.style.color = 'var(--accent)';
+                    else if (bot.id === defenderIdx) name.style.color = 'var(--primary)';
+                } else {
+                    name.innerText = `Бот ${bot.id} (Вышел)`;
+                    name.style.textDecoration = 'line-through';
+                    name.style.opacity = '0.4';
+                }
+                const handDiv = document.createElement('div'); handDiv.className = 'opponent-hand';
+                if (bot.state === 'active') {
+                    const total = bot.hand.length;
+                    bot.hand.forEach((c, i) => {
+                        const d = createCardEl(c, true);
+                        const s = fanStyle(i, total, false);
+                        d.style.transform = `rotate(${s.rot}deg) translateX(${s.x}px)`;
+                        handDiv.appendChild(d);
+                    });
+                }
+                wrap.appendChild(handDiv);
+                wrap.appendChild(name);
+                oppsEl.appendChild(wrap);
+            });
+
+            // Рука игрока
+            const pEl = document.getElementById('player');
+            pEl.innerHTML = '';
+            if (human && human.state === 'active') {
+                const total = human.hand.length;
+                human.hand.forEach((cardObj, i) => {
+                    const div = createCardEl(cardObj);
+                    const s = fanStyle(i, total, true);
+                    div.style.setProperty('--rot', `${s.rot}deg`);
+                    div.style.setProperty('--y', `${s.y}px`);
+                    div.style.setProperty('--x', `${s.x}px`);
+                    div.style.transform = `rotate(var(--rot)) translateY(var(--y)) translateX(var(--x))`;
+                    div.style.zIndex = i;
+
+                    const playable = isPlayableByHuman(cardObj, i);
+                    if (playable) {
+                        div.classList.add('playable');
+                        div.onclick = () => humanPlay(i);
+                        addDrag(div, i);
+                    } else {
+                        div.classList.add('unplayable');
+                    }
+                    pEl.appendChild(div);
+                });
+            }
+        }
+
+        function updateTurnIndicator() {
+            const el = document.getElementById('turn-indicator');
+            if (!el) return;
+            const t = translations[getSettings().lang];
+            if (defenderIdx === 0) {
+                el.className = 'turn-indicator enemy-turn';
+                el.innerHTML = phase === 'defend' ? t.turnDefend : t.turnAttacked;
+            } else if (attackerIdx === 0) {
+                el.className = 'turn-indicator';
+                el.innerHTML = t.turnAttack;
+            } else {
+                el.className = 'turn-indicator enemy-turn';
+                el.innerHTML = t.botAttacks.replace('{n}', attackerIdx).replace('{m}', defenderIdx);
+            }
+        }
+
+        // ─── Проверка возможных ходов ─────────────────────────────────────────────
+        function canAttack(card, playerIdx) {
+            if (playerIdx === defenderIdx) return false;
+            const maxCards = Math.min(6, players[defenderIdx].hand.length + field.filter(p => p.defend !== null).length);
+            if (field.length >= maxCards) return false;
+            if (field.length === 0) return playerIdx === attackerIdx;
+            const ranksOnBoard = new Set();
+            field.forEach(p => { if (p.attack) ranksOnBoard.add(p.attack.rank); if (p.defend) ranksOnBoard.add(p.defend.rank); });
+            return ranksOnBoard.has(card.rank);
+        }
+
+        function isPlayableByHuman(card, i) {
+            if (!players[0] || players[0].state !== 'active') return false;
+            if (phase === 'defend' && defenderIdx === 0) {
+                // защита или перевод
+                const targetPair = field.find(p => p.defend === null);
+                if (targetPair && canBeat(card, targetPair.attack)) return true;
+                if (getSettings().transfer && field.every(p => p.defend === null) && field.length > 0) {
+                    const reqRank = field[0].attack.rank;
+                    if (card.rank === reqRank && players[nextActive(0)].hand.length >= field.length + 1) return true;
+                }
+                return false;
+            }
+            if (defenderIdx !== 0) return canAttack(card, 0);
+            return false;
+        }
+
+        // ─── Навигация по игрокам ─────────────────────────────────────────────────
+        function nextActive(idx) {
+            let next = (idx + 1) % players.length;
+            let guard = 0;
+            while (players[next].state !== 'active' && guard++ < players.length) next = (next + 1) % players.length;
+            return next;
+        }
+
+        function activeCount() { return players.filter(p => p.state === 'active').length; }
+
+        // ─── Раздача карт ─────────────────────────────────────────────────────────
+        function dealCards() {
+            // Порядок: атакующий → остальные → защищающийся
+            const order = [];
+            let cur = attackerIdx;
+            for (let i = 0; i < players.length; i++) {
+                if (cur !== defenderIdx && players[cur].state === 'active') order.push(cur);
+                cur = (cur + 1) % players.length;
+            }
+            order.push(defenderIdx);
+            for (const idx of order) {
+                while (players[idx].hand.length < 6 && deck.length > 0) players[idx].hand.push(deck.shift());
+            }
+        }
+
+        // ─── Победные условия ─────────────────────────────────────────────────────
+        function checkWin() {
+            if (deck.length > 0) return false;
+            players.forEach(p => { if (p.state === 'active' && p.hand.length === 0) p.state = 'winner'; });
+            const stillActive = players.filter(p => p.state === 'active');
+            if (stillActive.length <= 1) {
+                if (stillActive.length === 1) stillActive[0].state = 'loser';
+                gameEnded = true;
+                const pState = players[0].state;
+                const t = translations[getSettings().lang];
+                let text = t.gameOver;
+                if (pState === 'winner') { text = t.win; snd_win(); }
+                else if (pState === 'loser') { text = t.lose; snd_lose(); }
+                else if (stillActive.length === 0) { text = t.draw; }
+                showGameOver(text, pState);
+                return true;
+            }
+            return false;
+        }
+
+        function showGameOver(text, state) {
+            const screen = document.getElementById('game-over-screen');
+            const title = document.getElementById('game-over-title');
+            title.innerText = text;
+            title.className = 'game-over-title ' + (state === 'winner' ? 'win' : state === 'loser' ? 'lose' : 'draw');
+            screen.classList.add('visible');
+        }
+
+        // ─── Завершение раунда – Бито ──────────────────────────────────────────────
+        function endRoundBito() {
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            const toDiscard = [];
+            field.forEach(p => { toDiscard.push(p.attack); if (p.defend) toDiscard.push(p.defend); });
+            discard.push(...toDiscard);
+            field = [];
+            attackerIdx = defenderIdx;
+            defenderIdx = nextActive(attackerIdx);
+            phase = 'attack';
+            dealCards();
+            if (!checkWin()) { render(); scheduleAI(); }
+        }
+
+        // ─── Взятие карт ──────────────────────────────────────────────────────────
+        function takeCards(idx) {
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            snd_take();
+            const toTake = [];
+            field.forEach(p => { toTake.push(p.attack); if (p.defend) toTake.push(p.defend); });
+            players[idx].hand.push(...toTake);
+            field = [];
+
+            // Атакующий не меняется — следующий после защищающегося будет защищаться
+            // Если взяли, ход переходит к тому, кто стоит после защитника
+            const newAttacker = nextActive(idx);
+            attackerIdx = newAttacker;
+            defenderIdx = nextActive(attackerIdx);
+            phase = 'attack';
+            dealCards();
+            if (!checkWin()) { render(); scheduleAI(); }
+        }
+
+        // ─── Действия человека ────────────────────────────────────────────────────
+        function humanPlay(i) {
+            if (gameEnded) return;
+            const card = players[0].hand[i];
+            if (!card) return;
+
+            if (phase === 'defend' && defenderIdx === 0) {
+                // Перевод?
+                if (getSettings().transfer && field.every(p => p.defend === null) && field.length > 0) {
+                    const reqRank = field[0].attack.rank;
+                    if (card.rank === reqRank && players[nextActive(0)].hand.length >= field.length + 1) {
+                        snd_card();
+                        players[0].hand.splice(i, 1);
+                        field.push({ attack: card, defend: null });
+                        defenderIdx = nextActive(0);
+                        if (defenderIdx === 0) defenderIdx = nextActive(defenderIdx); // защитник не должен быть сам собой
+                        phase = 'defend';
+                        render();
+                        scheduleAI();
+                        return;
+                    }
+                }
+                // Отбивка
+                const targetPair = field.find(p => p.defend === null);
+                if (targetPair && canBeat(card, targetPair.attack)) {
+                    snd_card();
+                    targetPair.defend = card;
+                    players[0].hand.splice(i, 1);
+                    if (!field.some(p => p.defend === null)) {
+                        phase = 'attack';
+                    }
+                    render();
+                    scheduleAI();
+                }
+            } else if (defenderIdx !== 0 && canAttack(card, 0)) {
+                // Атака/подкидывание
+                snd_card();
+                players[0].hand.splice(i, 1);
+                field.push({ attack: card, defend: null });
+                phase = 'defend';
+                render();
+                scheduleAI();
+            }
+        }
+
+        function humanBito() {
+            if (gameEnded || defenderIdx === 0) return;
+            endRoundBito();
+        }
+
+        function humanTake() {
+            if (gameEnded || defenderIdx !== 0 || phase !== 'defend') return;
+            takeCards(0);
+        }
+
+        // ─── Drag & Drop ──────────────────────────────────────────────────────────
+        function addDrag(div, cardIdx) {
+            function handleDrag(e) {
+                const startX = e.touches ? e.touches[0].clientX : e.clientX;
+                const startY = e.touches ? e.touches[0].clientY : e.clientY;
+                let moved = false;
+                div.style.transition = 'none';
+                div.style.zIndex = 1000;
+
+                function onMove(mv) {
+                    const cx = mv.touches ? mv.touches[0].clientX : mv.clientX;
+                    const cy = mv.touches ? mv.touches[0].clientY : mv.clientY;
+                    if (Math.abs(cx - startX) > 5 || Math.abs(cy - startY) > 5) moved = true;
+                    div.style.transform = `rotate(calc(var(--rot)*0.5)) translateY(calc(var(--y)-30px+${cy - startY}px)) translateX(calc(var(--x)+${cx - startX}px)) scale(1.1)`;
+                }
+
+                function onEnd(up) {
+                    document.removeEventListener('mousemove', onMove);
+                    document.removeEventListener('mouseup', onEnd);
+                    document.removeEventListener('touchmove', onMove);
+                    document.removeEventListener('touchend', onEnd);
+                    div.style.transition = 'all 0.3s cubic-bezier(0.34,1.56,0.64,1)';
+                    const endY = up.changedTouches ? up.changedTouches[0].clientY : up.clientY;
+                    if (moved && startY - endY > 70) {
+                        humanPlay(cardIdx);
+                    } else if (!moved) {
+                        // click handled by onclick
+                    } else {
+                        div.style.transform = `rotate(var(--rot)) translateY(var(--y)) translateX(var(--x))`;
+                    }
+                }
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onEnd);
+                document.addEventListener('touchmove', onMove, { passive: false });
+                document.addEventListener('touchend', onEnd);
+            }
+            div.onmousedown = handleDrag;
+            div.ontouchstart = handleDrag;
+        }
+
+        // ─── ИИ ───────────────────────────────────────────────────────────────────
+        function scheduleAI() {
+            if (aiTimer) clearTimeout(aiTimer);
+            aiTimer = setTimeout(runAI, 700);
+        }
+
+        function runAI() {
+            aiTimer = null;
+            if (gameEnded) return;
+            if (checkWin()) return;
+
+            if (phase === 'defend') {
+                const def = players[defenderIdx];
+                if (!def || !def.isBot || def.state !== 'active') return; // ход человека
+                botDefend(defenderIdx);
+            } else {
+                // phase === 'attack'
+                // Все боты-атакующие ходят по очереди; если не могут — бито
+                let attacked = false;
+                let cur = attackerIdx;
+                for (let i = 0; i < players.length; i++) {
+                    const p = players[cur];
+                    if (p.state === 'active' && cur !== defenderIdx && p.isBot) {
+                        if (botAttack(cur)) { attacked = true; break; }
+                    }
+                    cur = (cur + 1) % players.length;
+                }
+
+                if (!attacked) {
+                    // Если человек не является атакующим или не может ходить — заканчиваем
+                    const humanCanAct = players[0] && players[0].state === 'active' && defenderIdx !== 0 &&
+                        players[0].hand.some(c => canAttack(c, 0));
+                    if (!humanCanAct || defenderIdx === 0) {
+                        endRoundBito();
+                    }
+                    // Иначе ждём хода человека
+                }
+            }
+        }
+
+        function botAttack(idx) {
+            const p = players[idx];
+            const maxCards = Math.min(6, players[defenderIdx].hand.length + field.filter(f => f.defend !== null).length);
+            if (field.length >= maxCards) return false;
+
+            let validCards;
+            if (field.length === 0) {
+                if (idx !== attackerIdx) return false;
+                validCards = p.hand.map((c, i) => ({ c, i }));
+            } else {
+                const ranksOnBoard = new Set();
+                field.forEach(f => { if (f.attack) ranksOnBoard.add(f.attack.rank); if (f.defend) ranksOnBoard.add(f.defend.rank); });
+                validCards = p.hand.map((c, i) => ({ c, i })).filter(x => ranksOnBoard.has(x.c.rank));
+            }
+            if (!validCards.length) return false;
+
+            // Предпочитаем не-козыри, слабые карты
+            validCards.sort((a, b) => {
+                if (a.c.suit !== trump && b.c.suit === trump) return -1;
+                if (a.c.suit === trump && b.c.suit !== trump) return 1;
+                return rankValue(a.c) - rankValue(b.c);
+            });
+            const { c, i } = validCards[0];
+            snd_card();
+            p.hand.splice(i, 1);
+            field.push({ attack: c, defend: null });
+            phase = 'defend';
+            render();
+            scheduleAI();
+            return true;
+        }
+
+        function botDefend(idx) {
+            const p = players[idx];
+
+            // Попытка перевода
+            if (getSettings().transfer && field.every(f => f.defend === null) && field.length > 0) {
+                const reqRank = field[0].attack.rank;
+                const matchIdx = p.hand.findIndex(c => c.rank === reqRank);
+                if (matchIdx !== -1 && players[nextActive(idx)].hand.length >= field.length + 1) {
+                    snd_card();
+                    const c = p.hand.splice(matchIdx, 1)[0];
+                    field.push({ attack: c, defend: null });
+                    defenderIdx = nextActive(idx);
+                    phase = 'defend';
+                    render();
+                    scheduleAI();
+                    return;
+                }
+            }
+
+            // Отбивка
+            const targetPair = field.find(f => f.defend === null);
+            if (!targetPair) return;
+
+            let valid = p.hand.map((c, i) => ({ c, i })).filter(x => canBeat(x.c, targetPair.attack));
+            if (!valid.length) { takeCards(idx); return; }
+
+            // Предпочитаем не-козыри, слабые карты
+            valid.sort((a, b) => {
+                if (a.c.suit !== trump && b.c.suit === trump) return -1;
+                if (a.c.suit === trump && b.c.suit !== trump) return 1;
+                return rankValue(a.c) - rankValue(b.c);
+            });
+            const { c, i } = valid[0];
+            snd_card();
+            p.hand.splice(i, 1);
+            targetPair.defend = c;
+
+            if (!field.some(f => f.defend === null)) {
+                phase = 'attack'; // все отбиты
+            }
+            render();
+            scheduleAI();
+        }
+
+        // ─── Запуск / Рестарт ─────────────────────────────────────────────────────
+        function restartGame() {
+            if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+            document.getElementById('game-over-screen').classList.remove('visible');
+
+            const s = getSettings();
+            ranks = s.deckSize === 52 ? RANKS_52 : RANKS_36;
+            gameEnded = false;
+            field = [];
+            discard = [];
+            attackerIdx = 0;
+            defenderIdx = 1;
+            phase = 'attack';
+
+            players = [];
+            for (let i = 0; i < s.playerCount; i++) {
+                players.push({ id: i, hand: [], isBot: i !== 0, state: 'active' });
+            }
+
+            createDeck(s.deckSize);
+            dealCards();
+            snd_deal();
+            render();
+            scheduleAI();
+        }
+
+        // ─── Старт ────────────────────────────────────────────────────────────────
+        restartGame();
+    </script>
+</body>
+
+</html>

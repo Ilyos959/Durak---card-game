@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Дурак</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="glow"></div>
+
+    <button class="settings-btn" onclick="toggleSettings()">⚙️</button>
+
+    <div class="turn-indicator" id="turn-indicator">Загрузка...</div>
+
+    <div class="trump-display" id="trump-display">
+        <span>Козырь</span>
+        <div id="trump-suit" class="suit"></div>
+        <div id="deck-count" style="font-size: 0.9rem; margin-top: 5px; color:#ddd">Осталось: 24</div>
+    </div>
+    <div class="deck" id="deck"></div>
+    <div class="discard-pile" id="discard-pile"></div>
+
+    <div class="board">
+        <div class="enemy" id="enemy"></div>
+        <div class="field" id="field"></div>
+        <div class="player" id="player"></div>
+    </div>
+
+    <div class="controls">
+        <button class="take" onclick="takeCards()">Взять</button>
+        <button class="bite" onclick="endTurn()">Бито</button>
+    </div>
+
+    <div class="game-over-overlay" id="game-over-screen">
+        <div class="game-over-box">
+            <h2 class="game-over-title" id="game-over-title">Вы победили!</h2>
+            <button class="restart-btn" onclick="restartGame()">Играть снова</button>
+        </div>
+    </div>
+
+    <div class="game-over-overlay" id="settings-screen">
+        <div class="game-over-box settings-box">
+            <h2 style="margin-top:0; margin-bottom: 30px; text-transform: uppercase;">Настройки</h2>
+            <div class="setting-item">
+                <label>Звуковые эффекты</label>
+                <input type="checkbox" id="setting-sound" checked onchange="updateSettings()">
+            </div>
+            <div class="setting-item">
+                <label>Переводной дурак</label>
+                <input type="checkbox" id="setting-transfer" checked onchange="updateSettings()">
+            </div>
+            <div class="setting-item">
+                <label>Тема оформления</label>
+                <select id="setting-theme" onchange="updateSettings()"
+                    style="background: rgba(0,0,0,0.5); color: white; border: 1px solid var(--glass-border); padding: 5px; border-radius: 5px; outline: none; cursor:pointer;">
+                    <option value="default">Кристальный Зеленый</option>
+                    <option value="blue">Неоновый Синий</option>
+                    <option value="purple">Киберпанк (Фиолетовый)</option>
+                    <option value="red">Тёмное Казино (Красный)</option>
+                </select>
+            </div>
+            <button class="restart-btn" style="font-size: 1.2rem; padding: 12px 30px; width: 100%"
+                onclick="toggleSettings()">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        const suits = ['♠', '♥', '♦', '♣'];
+        const ranks = ['6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+
+        let deck = [], player = [], enemy = [], field = [], discard = [];
+        let trump;
+        let turn = 'player';
+        let phase = 'attack';
+        let gameEnded = false;
+
+        let userSettings = {
+            sound: true,
+            transfer: true,
+            drag: true,
+            theme: 'default'
+        };
+
+        function draw(attacker = 'player') {
+            if (attacker === 'enemy') {
+                while (enemy.length < 6 && deck.length > 0) enemy.push(deck.shift());
+                while (player.length < 6 && deck.length > 0) player.push(deck.shift());
+            } else {
+                while (player.length < 6 && deck.length > 0) player.push(deck.shift());
+                while (enemy.length < 6 && deck.length > 0) enemy.push(deck.shift());
+            }
+        }
+
+        function toggleSettings() {
+            document.getElementById('settings-screen').classList.toggle('visible');
+        }
+
+        function updateSettings() {
+            userSettings.sound = document.getElementById('setting-sound').checked;
+            userSettings.transfer = document.getElementById('setting-transfer').checked;
+            userSettings.theme = document.getElementById('setting-theme').value;
+            document.body.dataset.theme = userSettings.theme;
+            render();
+        }
+
+        // Audio System
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        document.body.addEventListener('click', () => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        });
+
+        const sounds = {
+            cardPlay: () => {
+                if (!userSettings.sound) return;
+                try {
+                    const bufferSize = audioCtx.sampleRate * 0.05;
+                    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                    const noise = audioCtx.createBufferSource();
+                    noise.buffer = buffer;
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 1400;
+                    const gain = audioCtx.createGain();
+                    let t = audioCtx.currentTime;
+                    gain.gain.setValueAtTime(0.4, t);
+                    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
+                    noise.connect(filter).connect(gain).connect(audioCtx.destination);
+                    noise.start();
+                } catch (e) { }
+            },
+            take: () => {
+                if (!userSettings.sound) return;
+                try {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    let t = audioCtx.currentTime;
+                    osc.frequency.setValueAtTime(400, t);
+                    osc.frequency.exponentialRampToValueAtTime(100, t + 0.15);
+                    gain.gain.setValueAtTime(0.1, t);
+                    gain.gain.linearRampToValueAtTime(0.01, t + 0.15);
+                    osc.connect(gain).connect(audioCtx.destination);
+                    osc.start(t); osc.stop(t + 0.15);
+                } catch (e) { }
+            },
+            deal: () => {
+                if (!userSettings.sound) return;
+                try {
+                    const bufferSize = audioCtx.sampleRate * 0.15;
+                    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                    const noise = audioCtx.createBufferSource();
+                    noise.buffer = buffer;
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    let t = audioCtx.currentTime;
+                    filter.frequency.setValueAtTime(400, t);
+                    filter.frequency.exponentialRampToValueAtTime(1500, t + 0.1);
+                    const gain = audioCtx.createGain();
+                    gain.gain.setValueAtTime(0, t);
+                    gain.gain.linearRampToValueAtTime(0.15, t + 0.05);
+                    gain.gain.linearRampToValueAtTime(0, t + 0.15);
+                    noise.connect(filter).connect(gain).connect(audioCtx.destination);
+                    noise.start();
+                } catch (e) { }
+            },
+            win: () => {
+                if (!userSettings.sound) return;
+                try {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    let t = audioCtx.currentTime;
+                    osc.frequency.setValueAtTime(523.25, t);
+                    osc.frequency.setValueAtTime(659.25, t + 0.1);
+                    osc.frequency.setValueAtTime(783.99, t + 0.2);
+                    osc.frequency.setValueAtTime(1046.50, t + 0.3);
+                    gain.gain.setValueAtTime(0, t);
+                    gain.gain.linearRampToValueAtTime(0.1, t + 0.05);
+                    gain.gain.setValueAtTime(0.1, t + 0.3);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+                    osc.connect(gain).connect(audioCtx.destination);
+                    osc.start(t); osc.stop(t + 0.8);
+                } catch (e) { }
+            },
+            lose: () => {
+                if (!userSettings.sound) return;
+                try {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    let t = audioCtx.currentTime;
+                    osc.frequency.setValueAtTime(300, t);
+                    osc.frequency.exponentialRampToValueAtTime(100, t + 0.6);
+                    gain.gain.setValueAtTime(0.1, t);
+                    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.6);
+                    osc.connect(gain).connect(audioCtx.destination);
+                    osc.start(t); osc.stop(t + 0.6);
+                } catch (e) { }
+            }
+        }
+
+        // Создание колоды
+        function createDeck() {
+            deck = [];
+            for (let s of suits) for (let r of ranks) deck.push({ suit: s, rank: r });
+            deck.sort(() => Math.random() - 0.5);
+        }
+
+        // Раздача
+        function deal() {
+            draw('player');
+            trump = deck[0].suit;
+            let ts = document.getElementById('trump-suit');
+            ts.innerText = trump;
+            if (trump === '♥' || trump === '♦') ts.classList.add('red');
+            else ts.classList.remove('red');
+            sounds.deal();
+            render(true);
+        }
+
+        function updateTurnIndicator() {
+            let indicator = document.getElementById('turn-indicator');
+            if (turn === 'player') {
+                if (phase === 'attack') {
+                    indicator.className = 'turn-indicator';
+                    indicator.innerHTML = '🎯 Ваш ход (Атака)';
+                } else {
+                    indicator.className = 'turn-indicator';
+                    indicator.innerHTML = '⏳ Противник думает (Защита)';
+                }
+            } else {
+                if (phase === 'attack') {
+                    indicator.className = 'turn-indicator enemy-turn';
+                    indicator.innerHTML = '⏳ Противник думает (Атака)';
+                } else {
+                    indicator.className = 'turn-indicator enemy-turn';
+                    indicator.innerHTML = '🛡️ Ваш ход (Защита)';
+                }
+            }
+        }
+
+        // Отрисовка
+        function checkGameOver() {
+            if (deck.length === 0) {
+                if (player.length === 0 && enemy.length === 0 && field.length === 0) {
+                    showGameOver('draw');
+                    return true;
+                } else if (player.length === 0 && field.length === 0) {
+                    showGameOver('win');
+                    return true;
+                } else if (enemy.length === 0 && field.length === 0) {
+                    showGameOver('lose');
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function showGameOver(result) {
+            gameEnded = true;
+            let screen = document.getElementById('game-over-screen');
+            let title = document.getElementById('game-over-title');
+            screen.classList.add('visible');
+
+            if (result === 'win') {
+                sounds.win();
+                title.innerText = 'Вы победили!';
+                title.className = 'game-over-title win';
+            } else if (result === 'lose') {
+                sounds.lose();
+                title.innerText = 'Вы проиграли...';
+                title.className = 'game-over-title lose';
+            } else {
+                title.innerText = 'Ничья!';
+                title.className = 'game-over-title draw';
+            }
+        }
+
+        function restartGame() {
+            document.getElementById('game-over-screen').classList.remove('visible');
+            gameEnded = false;
+            field = [];
+            discard = [];
+            player = [];
+            enemy = [];
+            turn = 'player';
+            phase = 'attack';
+            createDeck();
+            deal();
+        }
+
+        function render(animate = false) {
+            updateTurnIndicator();
+            let dc = document.getElementById('deck-count');
+            if (dc) dc.innerText = `Осталось: ${deck.length}`;
+
+            let takeBtn = document.querySelector('.take');
+            let biteBtn = document.querySelector('.bite');
+            if (turn === 'player' && phase === 'attack') {
+                if (takeBtn) takeBtn.style.display = 'none';
+                let allDefended = field.length > 0 && field.every(p => p.defend !== null);
+                if (biteBtn) biteBtn.style.display = allDefended ? 'inline-block' : 'none';
+            } else if (turn === 'enemy' && phase === 'defend') {
+                if (takeBtn) takeBtn.style.display = 'inline-block';
+                if (biteBtn) biteBtn.style.display = 'none';
+            } else {
+                if (takeBtn) takeBtn.style.display = 'none';
+                if (biteBtn) biteBtn.style.display = 'none';
+            }
+
+            const p = document.getElementById('player');
+            const e = document.getElementById('enemy');
+            const f = document.getElementById('field');
+            const d = document.getElementById('deck');
+            const dp = document.getElementById('discard-pile');
+
+            p.innerHTML = ''; e.innerHTML = ''; f.innerHTML = ''; d.innerHTML = '';
+            if (dp) dp.innerHTML = '';
+
+            // Discard Pile
+            discard.forEach((c, i) => {
+                let div = document.createElement('div');
+                div.className = 'card';
+                div.style.background = 'var(--card-enemy-bg)';
+                div.style.border = '1px solid #333';
+                let rot = Math.sin(i * 12.9898) * 45;
+                let x = Math.sin(i * 78.233) * 15;
+                let y = Math.cos(i * 45.123) * 15;
+                div.style.transform = `translate(${x}px, ${y}px) rotate(${rot}deg)`;
+                div.style.zIndex = i;
+                dp.appendChild(div);
+            });
+
+            // Колода
+            if (deck.length > 0) {
+                let div = document.createElement('div');
+                div.className = 'card';
+                div.style.background = 'var(--card-enemy-bg)';
+                div.style.border = '1px solid #333';
+                div.style.transform = 'rotate(90deg) translateX(40px)';
+                d.appendChild(div);
+            }
+
+            // Поле
+            field.forEach((pair, pairIndex) => {
+                let totalPairs = field.length;
+                let pairOffsetX = (pairIndex - (totalPairs - 1) / 2) * 130;
+                if (pair.attack) {
+                    let div = createCard(pair.attack);
+                    let rot = (Math.random() * 8 - 4);
+                    div.style.transform = `translate(${pairOffsetX}px, 0px) rotate(${rot}deg)`;
+                    div.style.zIndex = pairIndex * 2;
+                    f.appendChild(div);
+                }
+                if (pair.defend) {
+                    let div = createCard(pair.defend);
+                    let rot = (Math.random() * 8 - 4 + 10);
+                    div.style.transform = `translate(${pairOffsetX + 20}px, 20px) rotate(${rot}deg)`;
+                    div.style.zIndex = pairIndex * 2 + 1;
+                    f.appendChild(div);
+                }
+            });
+
+            // Враг
+            let eTotal = enemy.length;
+            enemy.forEach((cardObj, i) => {
+                let div = document.createElement('div');
+                div.className = 'card';
+                let rot = (i - (eTotal - 1) / 2) * 3;
+                let y = Math.pow(i - (eTotal - 1) / 2, 2) * 1.5;
+                let x = (i - (eTotal - 1) / 2) * 36;
+                div.style.setProperty('--rot', `${rot}deg`);
+                div.style.setProperty('--y', `${y}px`);
+                div.style.setProperty('--x', `${x}px`);
+                div.style.transform = `rotate(var(--rot)) translateY(var(--y)) translateX(var(--x))`;
+                div.style.background = 'var(--card-enemy-bg)';
+                div.style.border = '1px solid #333';
+                e.appendChild(div);
+            });
+
+            // Игрок
+            let pTotal = player.length;
+            player.forEach((cardObj, i) => {
+                let div = createCard(cardObj);
+                let playable = false;
+
+                if (turn === 'player' && phase === 'attack') {
+                    if (canPlayerAttack(i)) playable = true;
+                } else if (turn === 'enemy' && phase === 'defend') {
+                    let targetPair = field.find(p => p.defend === null);
+                    if (targetPair && canBeat(player[i], targetPair.attack)) playable = true;
+                    if (userSettings.transfer && field.every(p => p.defend === null)) {
+                        let reqRank = field[0].attack.rank;
+                        if (player[i].rank === reqRank && enemy.length >= field.length + 1) playable = true;
+                    }
+                }
+
+                if (playable) {
+                    div.classList.add('playable');
+                    div.onclick = () => {
+                        if (phase === 'attack') playerAttack(i);
+                        else playerDefend(i);
+                    };
+
+                    // Touch & Drag Handling
+                    div.onmousedown = handleDrag;
+                    div.ontouchstart = handleDrag;
+                    function handleDrag(e) {
+                        let startX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+                        let startY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+                        let isDragging = true;
+                        let hasMoved = false;
+                        div.style.transition = 'none';
+                        div.style.zIndex = 1000;
+                        function onMove(moveEvent) {
+                            if (!isDragging) return;
+                            let currentX = moveEvent.type.includes('touch') ? moveEvent.touches[0].clientX : moveEvent.clientX;
+                            let currentY = moveEvent.type.includes('touch') ? moveEvent.touches[0].clientY : moveEvent.clientY;
+                            let dx = currentX - startX;
+                            let dy = currentY - startY;
+                            if (Math.abs(dx) > 5 || Math.abs(dy) > 5) hasMoved = true;
+                            div.style.transform = `rotate(calc(var(--rot) * 0.5)) translateY(calc(var(--y) - 30px + ${dy}px)) translateX(calc(var(--x) + ${dx}px)) scale(1.1)`;
+                        }
+                        function onEnd(upEvent) {
+                            isDragging = false;
+                            document.removeEventListener('mousemove', onMove);
+                            document.removeEventListener('mouseup', onEnd);
+                            document.removeEventListener('touchmove', onMove);
+                            document.removeEventListener('touchend', onEnd);
+                            div.style.transition = 'all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                            let endY = upEvent.type.includes('touch') ? upEvent.changedTouches[0].clientY : upEvent.clientY;
+                            let dy = endY - startY;
+                            if (dy < -80 && hasMoved) {
+                                if (phase === 'attack') playerAttack(i);
+                                else playerDefend(i);
+                            } else if (!hasMoved) {
+                                // handled by onclick
+                            } else {
+                                div.style.transform = `rotate(var(--rot)) translateY(var(--y)) translateX(var(--x))`;
+                                div.style.zIndex = i;
+                            }
+                        }
+                        document.addEventListener('mousemove', onMove);
+                        document.addEventListener('mouseup', onEnd);
+                        document.addEventListener('touchmove', onMove, { passive: false });
+                        document.addEventListener('touchend', onEnd);
+                    }
+                } else {
+                    div.classList.add('unplayable');
+                }
+
+                let rot = (i - (pTotal - 1) / 2) * 5;
+                let y = Math.pow(i - (pTotal - 1) / 2, 2) * 2;
+                let x = (i - (pTotal - 1) / 2) * 48;
+                div.style.setProperty('--rot', `${rot}deg`);
+                div.style.setProperty('--y', `${y}px`);
+                div.style.setProperty('--x', `${x}px`);
+                div.style.transform = `rotate(var(--rot)) translateY(var(--y)) translateX(var(--x))`;
+                div.style.zIndex = i;
+                p.appendChild(div);
+            });
+
+            if (!gameEnded) {
+                setTimeout(checkGameOver, 600);
+            }
+        }
+
+        function createCard(c) {
+            let d = document.createElement('div');
+            d.className = 'card';
+            if (c.suit === '♥' || c.suit === '♦') d.classList.add('red');
+            d.innerHTML = `
+        <div class="corner top-left">${c.rank}<br><span class="corner-suit">${c.suit}</span></div>
+        <div class="corner bottom-right">${c.rank}<br><span class="corner-suit">${c.suit}</span></div>
+        <div class="center-suit">${c.suit}</div>
+    `;
+            return d;
+        }
+
+        function value(c) { return ranks.indexOf(c.rank); }
+
+        function canBeat(defender, attacker) {
+            if (defender.suit === attacker.suit && value(defender) > value(attacker)) return true;
+            if (defender.suit === trump && attacker.suit !== trump) return true;
+            return false;
+        }
+
+        function canPlayerAttack(i) {
+            let card = player[i];
+            if (field.length === 0) return true;
+            let defendedCount = field.filter(p => p.defend !== null).length;
+            let maxAttacks = Math.min(6, enemy.length + defendedCount);
+            if (field.length >= maxAttacks) return false;
+            let ranksOnBoard = new Set();
+            field.forEach(p => {
+                if (p.attack) ranksOnBoard.add(p.attack.rank);
+                if (p.defend) ranksOnBoard.add(p.defend.rank);
+            });
+            return ranksOnBoard.has(card.rank);
+        }
+
+        // Атака игрока
+        function playerAttack(i) {
+            sounds.cardPlay();
+            let card = player[i];
+            field.push({ attack: card, defend: null });
+            player.splice(i, 1);
+            phase = 'defend';
+            render();
+            setTimeout(enemyDefend, 700);
+        }
+
+        // Защита игрока
+        function playerDefend(i) {
+            let card = player[i];
+
+            // Transfer check
+            if (userSettings.transfer && field.every(p => p.defend === null)) {
+                let reqRank = field[0].attack.rank;
+                if (card.rank === reqRank && enemy.length >= field.length + 1) {
+                    sounds.cardPlay();
+                    field.push({ attack: card, defend: null });
+                    player.splice(i, 1);
+                    turn = 'player';
+                    phase = 'defend';
+                    render();
+                    setTimeout(enemyDefend, 700);
+                    return;
+                }
+            }
+
+            let targetPair = field.find(p => p.defend === null);
+            if (targetPair && canBeat(card, targetPair.attack)) {
+                sounds.cardPlay();
+                targetPair.defend = card;
+                player.splice(i, 1);
+                let stillUnbeaten = field.some(p => p.defend === null);
+                if (stillUnbeaten) {
+                    render();
+                } else {
+                    phase = 'attack';
+                    render();
+                    setTimeout(enemyAttack, 700);
+                }
+            }
+        }
+
+        // AI: Защита
+        function enemyDefend() {
+            if (turn !== 'player' || phase !== 'defend') return;
+
+            if (userSettings.transfer && field.every(p => p.defend === null)) {
+                let reqRank = field[0].attack.rank;
+                let matchingCards = enemy.map((c, idx) => ({ c, idx })).filter(x => x.c.rank === reqRank);
+                if (matchingCards.length > 0 && player.length >= field.length + 1) {
+                    let trIdx = matchingCards[0].idx;
+                    let nonTrumpMatch = matchingCards.find(x => x.c.suit !== trump);
+                    if (nonTrumpMatch) trIdx = nonTrumpMatch.idx;
+                    sounds.cardPlay();
+                    field.push({ attack: enemy[trIdx], defend: null });
+                    enemy.splice(trIdx, 1);
+                    turn = 'enemy';
+                    phase = 'defend';
+                    render();
+                    return;
+                }
+            }
+
+            let targetPair = field.find(p => p.defend === null);
+            if (targetPair) {
+                let validCards = enemy.map((c, idx) => ({ c, idx })).filter(x => canBeat(x.c, targetPair.attack));
+                let bestIdx = -1;
+                if (validCards.length > 0) {
+                    let nonTrump = validCards.filter(x => x.c.suit !== trump);
+                    if (nonTrump.length > 0) {
+                        nonTrump.sort((a, b) => ranks.indexOf(a.c.rank) - ranks.indexOf(b.c.rank));
+                        bestIdx = nonTrump[0].idx;
+                    } else {
+                        let trumps = validCards.filter(x => x.c.suit === trump);
+                        trumps.sort((a, b) => ranks.indexOf(a.c.rank) - ranks.indexOf(b.c.rank));
+                        bestIdx = trumps[0].idx;
+                    }
+                }
+                if (bestIdx !== -1) {
+                    sounds.cardPlay();
+                    targetPair.defend = enemy[bestIdx];
+                    enemy.splice(bestIdx, 1);
+                    let stillUnbeaten = field.some(p => p.defend === null);
+                    if (stillUnbeaten) {
+                        render();
+                        setTimeout(enemyDefend, 700);
+                    } else {
+                        phase = 'attack';
+                        render();
+                    }
+                } else {
+                    enemyTakeCards();
+                }
+            }
+        }
+
+        // AI: Атака или подкидывание
+        function enemyAttack() {
+            if (turn !== 'enemy' || phase !== 'attack') return;
+            let playable = [];
+            if (field.length === 0) {
+                playable = enemy.map((c, i) => ({ c, i }));
+            } else {
+                let defendedCount = field.filter(p => p.defend !== null).length;
+                let maxAttacks = Math.min(6, player.length + defendedCount);
+                if (field.length >= maxAttacks) {
+                    endTurnEnemy();
+                    return;
+                }
+                let ranksOnBoard = new Set();
+                field.forEach(p => {
+                    if (p.attack) ranksOnBoard.add(p.attack.rank);
+                    if (p.defend) ranksOnBoard.add(p.defend.rank);
+                });
+                playable = enemy.map((c, i) => ({ c, i })).filter(x => ranksOnBoard.has(x.c.rank));
+            }
+            if (playable.length > 0) {
+                let nonTrump = playable.filter(x => x.c.suit !== trump);
+                let bestIdx = -1;
+                if (nonTrump.length > 0) {
+                    nonTrump.sort((a, b) => ranks.indexOf(a.c.rank) - ranks.indexOf(b.c.rank));
+                    bestIdx = nonTrump[0].i;
+                } else {
+                    let trumps = playable.filter(x => x.c.suit === trump);
+                    trumps.sort((a, b) => ranks.indexOf(a.c.rank) - ranks.indexOf(b.c.rank));
+                    bestIdx = trumps[0].i;
+                }
+                sounds.cardPlay();
+                field.push({ attack: enemy[bestIdx], defend: null });
+                enemy.splice(bestIdx, 1);
+                phase = 'defend';
+                render();
+            } else {
+                endTurnEnemy();
+            }
+        }
+
+        function endTurnEnemy() {
+            let toDiscard = [];
+            field.forEach(p => { toDiscard.push(p.attack); if (p.defend) toDiscard.push(p.defend); });
+            discard.push(...toDiscard);
+            field = [];
+            draw('enemy');
+            phase = 'attack';
+            turn = 'player';
+            render();
+        }
+
+        function takeCards() {
+            if (turn !== 'enemy' || phase !== 'defend') return;
+            sounds.take();
+            let toTake = [];
+            field.forEach(p => { toTake.push(p.attack); if (p.defend) toTake.push(p.defend); });
+            player.push(...toTake);
+            field = [];
+            draw('enemy');
+            phase = 'attack';
+            turn = 'enemy';
+            render();
+            setTimeout(enemyAttack, 700);
+        }
+
+        function enemyTakeCards() {
+            sounds.take();
+            let toTake = [];
+            field.forEach(p => { toTake.push(p.attack); if (p.defend) toTake.push(p.defend); });
+            enemy.push(...toTake);
+            field = [];
+            draw('player');
+            phase = 'attack';
+            turn = 'player';
+            render();
+        }
+
+        function endTurn() {
+            if (turn !== 'player' || phase !== 'attack' || field.length === 0) return;
+            if (field.some(p => p.defend === null)) return;
+
+            let toDiscard = [];
+            field.forEach(p => { toDiscard.push(p.attack); if (p.defend) toDiscard.push(p.defend); });
+            discard.push(...toDiscard);
+            field = [];
+            draw('player');
+            turn = 'enemy';
+            phase = 'attack';
+            render();
+            setTimeout(enemyAttack, 700);
+        }
+
+        createDeck();
+        deal();
+    </script>
+</body>
+
+</html>

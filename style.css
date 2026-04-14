@@ -1,0 +1,593 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+
+:root {
+    --bg-inner: #104d2e;
+    --bg-outer: #05140b;
+    --card-bg: linear-gradient(145deg, #ffffff 0%, #f1f1f1 100%);
+    --card-enemy-bg: linear-gradient(145deg, #2c2c2c 0%, #111 100%);
+    --primary: #00e676;
+    --accent: #ff1744;
+    --glass-bg: rgba(0, 0, 0, 0.4);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --title-gradient: linear-gradient(to right, #00e676, #00c853);
+    --glow-color: radial-gradient(circle, rgba(0, 230, 118, 0.12) 0%, transparent 70%);
+}
+
+[data-theme="blue"] {
+    --bg-inner: #0d2040;
+    --bg-outer: #050b14;
+    --primary: #2979ff;
+    --accent: #ff1744;
+    --title-gradient: linear-gradient(to right, #2979ff, #00b0ff);
+    --glow-color: radial-gradient(circle, rgba(41, 121, 255, 0.08) 0%, transparent 60%);
+}
+
+[data-theme="purple"] {
+    --bg-inner: #2d0a3d;
+    --bg-outer: #0e0214;
+    --primary: #d500f9;
+    --accent: #00e5ff;
+    --title-gradient: linear-gradient(to right, #d500f9, #f50057);
+    --glow-color: radial-gradient(circle, rgba(213, 0, 249, 0.08) 0%, transparent 60%);
+}
+
+[data-theme="red"] {
+    --bg-inner: #3d0c0c;
+    --bg-outer: #120303;
+    --primary: #ff1744;
+    --accent: #ffb300;
+    --title-gradient: linear-gradient(to right, #ff1744, #ff8a80);
+    --glow-color: radial-gradient(circle, rgba(255, 23, 68, 0.08) 0%, transparent 60%);
+}
+
+body {
+    margin: 0;
+    font-family: 'Outfit', sans-serif;
+    background: radial-gradient(circle at center, var(--bg-inner), var(--bg-outer));
+    color: white;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+h1 {
+    text-align: center;
+    margin: 20px 0 0 0;
+    font-size: 2.5rem;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: var(--title-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
+    z-index: 10;
+}
+
+/* Decorative glow */
+.glow {
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    background: var(--glow-color);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+::selection {
+    background-color: transparent;
+}
+
+.top-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 80px;
+    padding: 0 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.4), transparent);
+    z-index: 1000;
+}
+
+.status-hub {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: var(--glass-bg);
+    padding: 10px 20px;
+    border-radius: 40px;
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+}
+
+.trump-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-right: 1px solid var(--glass-border);
+    padding-right: 15px;
+}
+
+.trump-info span:first-child {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.5);
+    letter-spacing: 1px;
+}
+
+.suit-icon {
+    font-size: 24px;
+    line-height: 1;
+}
+
+.suit-icon.red { color: #ff5252; }
+
+.deck-info {
+    font-weight: 800;
+    font-size: 1.1rem;
+    color: var(--primary);
+}
+
+.deck {
+    position: fixed;
+    left: 40px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 110px;
+    height: 160px;
+}
+
+.deck .card {
+    position: absolute;
+    box-shadow: -2px 2px 5px rgba(0, 0, 0, 0.6);
+}
+
+.discard-pile {
+    position: fixed;
+    right: 40px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 110px;
+    height: 160px;
+}
+
+.discard-pile .card {
+    position: absolute;
+    box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.6);
+}
+
+.board {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 20px;
+    position: relative;
+    z-index: 1;
+}
+
+.enemy,
+.player,
+.field {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    width: 100%;
+}
+
+.player {
+    height: 220px;
+    margin-bottom: 20px;
+}
+
+.field {
+    flex-grow: 1;
+    min-height: 300px;
+}
+
+.opponents {
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-start;
+    width: 100%;
+    margin-top: 10px;
+    margin-bottom: 20px;
+    flex-wrap: nowrap;
+    gap: 15px;
+}
+
+.opponent-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    flex: 1;
+}
+
+.opponent-wrap .name {
+    font-size: 12px;
+    margin-bottom: 5px;
+    background: var(--glass-bg);
+    padding: 4px 10px;
+    border-radius: 12px;
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    z-index: 10;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--primary);
+}
+
+.opponent-hand {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    width: 60px;
+    height: 90px;
+}
+
+.opponent-hand .card {
+    width: 60px;
+    height: 90px;
+    position: absolute;
+    border-radius: 8px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+    background: var(--card-enemy-bg);
+    border: 1px solid #333;
+    transform-origin: bottom center;
+}
+
+.opponent-hand .card .corner,
+.opponent-hand .card .center-suit {
+    display: none;
+}
+
+.card {
+    width: 110px;
+    height: 160px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+    color: #1a1a1a;
+    display: flex;
+    position: absolute;
+    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: bottom center;
+}
+
+/* ── Рубашка карты (узор) ───────────────────────────────────── */
+.card.card-back {
+    background-color: #12233a;
+    background-image:
+        /* Диагональная сетка — ромбы */
+        repeating-linear-gradient(45deg,
+            rgba(255, 255, 255, 0.045) 0px,
+            rgba(255, 255, 255, 0.045) 1px,
+            transparent 1px,
+            transparent 12px),
+        repeating-linear-gradient(-45deg,
+            rgba(255, 255, 255, 0.045) 0px,
+            rgba(255, 255, 255, 0.045) 1px,
+            transparent 1px,
+            transparent 12px),
+        /* Лёгкий цветовой акцент темы по углам */
+        radial-gradient(ellipse at top left, rgba(var(--primary-rgb, 0, 230, 118), 0.10) 0%, transparent 60%),
+        radial-gradient(ellipse at bottom right, rgba(var(--primary-rgb, 0, 230, 118), 0.08) 0%, transparent 60%),
+        /* Основной фон */
+        linear-gradient(145deg, #1a2f45 0%, #0c1a2e 100%);
+    border: 1.5px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+}
+
+/* Внутренняя рамка классической рубашки */
+.card.card-back::before {
+    content: '';
+    position: absolute;
+    inset: 7px;
+    border-radius: 7px;
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Тонкое свечение в центре */
+.card.card-back::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.04) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+}
+
+/* Переопределяем фон рубашки внутри руки бота */
+.opponent-hand .card.card-back {
+    width: 60px;
+    height: 90px;
+    background-color: #12233a !important;
+    background-image:
+        repeating-linear-gradient(45deg,
+            rgba(255, 255, 255, 0.05) 0px,
+            rgba(255, 255, 255, 0.05) 1px,
+            transparent 1px,
+            transparent 8px),
+        repeating-linear-gradient(-45deg,
+            rgba(255, 255, 255, 0.05) 0px,
+            rgba(255, 255, 255, 0.05) 1px,
+            transparent 1px,
+            transparent 8px),
+        linear-gradient(145deg, #1a2f45 0%, #0c1a2e 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.card .corner {
+    position: absolute;
+    font-size: 22px;
+    line-height: 1;
+    text-align: center;
+    font-weight: 800;
+}
+
+.card .corner.top-left {
+    top: 10px;
+    left: 10px;
+}
+
+.card .corner.bottom-right {
+    bottom: 10px;
+    right: 10px;
+    transform: rotate(180deg);
+}
+
+.card .corner-suit {
+    font-size: 18px;
+}
+
+.card .center-suit {
+    font-size: 64px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0.8;
+}
+
+.card.red {
+    color: var(--accent);
+}
+
+/* Fanning CSS logic */
+.player .card,
+.enemy .card {
+    transform: rotate(var(--rot)) translateY(var(--y)) translateX(var(--x));
+    cursor: default;
+}
+
+.player .card.playable:hover {
+    transform: rotate(calc(var(--rot) * 0.5)) translateY(calc(var(--y) - 30px)) translateX(var(--x)) scale(1.1);
+    z-index: 100 !important;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.6), 0 0 20px rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+}
+
+/* Dim unplayable cards during your turn */
+.player .card.unplayable {
+    filter: brightness(0.6) grayscale(0.5);
+}
+
+/* .enemy is no longer used — bots are rendered via .opponent-hand */
+
+.controls {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    z-index: 100;
+}
+
+button {
+    padding: 18px 40px;
+    border-radius: 18px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+    color: white;
+    font-size: 1.3rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    cursor: pointer;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+button:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: translateY(-3px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.4);
+}
+
+button.take {
+    border-left: 4px solid #ff9100;
+}
+
+button.bite {
+    border-left: 4px solid var(--primary);
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+.turn-indicator {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(10px);
+    padding: 12px 35px;
+    border-radius: 30px;
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: #fff;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    z-index: 100;
+    transition: all 0.3s ease;
+}
+
+.turn-indicator.enemy-turn {
+    background: rgba(255, 23, 68, 0.15);
+    border-color: rgba(255, 23, 68, 0.3);
+}
+
+@keyframes drawAnim {
+    from {
+        transform: translate(-200px, 200px) scale(0.5);
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.draw-anim {
+    animation: drawAnim 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Game Over Overlay */
+.game-over-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.5s ease;
+}
+
+.game-over-overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.game-over-box {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    padding: 50px;
+    border-radius: 20px;
+    text-align: center;
+    transform: scale(0.8);
+    transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.game-over-overlay.visible .game-over-box {
+    transform: scale(1);
+}
+
+.game-over-title {
+    font-size: 4.5rem;
+    font-weight: 800;
+    margin: 0 0 20px 0;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+}
+
+.game-over-title.win {
+    color: var(--primary);
+    text-shadow: 0 0 20px rgba(0, 230, 118, 0.5);
+}
+
+.game-over-title.lose {
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(255, 23, 68, 0.5);
+}
+
+.game-over-title.draw {
+    color: #ffd600;
+    text-shadow: 0 0 20px rgba(255, 214, 0, 0.5);
+}
+
+.restart-btn {
+    padding: 18px 45px;
+    font-size: 1.8rem;
+    background: linear-gradient(145deg, #1db954, #159c44);
+    border: none;
+    border-radius: 40px;
+    margin-top: 20px;
+}
+
+.restart-btn:hover {
+    background: linear-gradient(145deg, #1ed760, #1db954);
+}
+
+.settings-btn {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    z-index: 100;
+}
+
+.settings-box {
+    min-width: 300px;
+}
+
+.setting-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+
+.setting-item input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+}
+
+.card.flying {
+    position: fixed;
+    z-index: 2000;
+    pointer-events: none;
+    transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+        left 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+        top 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+        width 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    transform-origin: bottom center;
+    will-change: transform, left, top;
+}
